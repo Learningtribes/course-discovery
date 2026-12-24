@@ -94,6 +94,11 @@ def prepare(companions_dir, workdir):
                 shutil.copy2(path, target)
 
 
+def inputs_require_companion_archives():
+    """True when a committed `.in` still names `@COMPANIONS_DIR@` and needs archives on disk."""
+    return any(PLACEHOLDER in path.read_text() for path in REQUIREMENTS.glob('*.in'))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('lock', nargs='+', choices=sorted(
@@ -105,7 +110,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     companions_dir = args.companions_dir.resolve()
-    if not companions_dir.is_dir():
+    if inputs_require_companion_archives() and not companions_dir.is_dir():
         raise SystemExit('companions directory missing: %s' % companions_dir)
 
     stale = []

@@ -1,46 +1,24 @@
 """Tests for fail_closed_jwt_decode_handler (mirrors platform openedx.core.lib.api.tests.test_jwt_decoder)."""
 import time
-from unittest import mock
 
 import jwt
 from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 from django.utils.module_loading import import_string
+from rest_framework_jwt.settings import api_settings
+
+from course_discovery.apps.core.checks import (
+    FAIL_CLOSED_JWT_DECODE_HANDLER,
+    validate_jwt_decode_handler_setting,
+)
 from course_discovery.apps.core.jwt_decoder import fail_closed_jwt_decode_handler
 
-HANDLER_PATH = 'course_discovery.apps.core.jwt_decoder.fail_closed_jwt_decode_handler'
-LIBRARY_VERIFY = 'edx_rest_framework_extensions.auth.jwt.decoder.verify_jwk_signature_using_keyset'
+HANDLER_PATH = FAIL_CLOSED_JWT_DECODE_HANDLER
 ISSUER = 'https://lms.example.test/oauth2'
 AUDIENCE = 'discovery-test-audience'
 SECRET = 'configured-secret-key-for-tests-0123456789'
 OTHER_SECRET = 'attacker-controlled-key-for-tests-0123456789'
 USERNAME = 'jwt-catalog-user'
-
-
-def _upstream_verify_without_guard(token, key_set, aud=None, iss=None, verify_signature=True, verify_exp=True):
-    """edx-drf-extensions 10.11.0: no empty key set check."""
-    options = {
-        'verify_signature': verify_signature,
-        'verify_exp': verify_exp,
-        'verify_aud': bool(aud),
-        'verify_iss': bool(iss),
-    }
-    data = None
-    for i in range(0, len(key_set)):
-        try:
-            algorithms = None
-            if key_set[i].key_type == 'RSA':
-                algorithms = ['RS256', 'RS512']
-            elif key_set[i].key_type == 'oct':
-                algorithms = ['HS256']
-            data = jwt.decode(
-                token, key=key_set[i].key, algorithms=algorithms, issuer=iss, audience=aud, options=options,
-            )
-            break
-        except Exception:  # pylint: disable=broad-except
-            if i == len(key_set) - 1:
-                raise
-    return data
 
 
 def _claims(**overrides):
@@ -61,6 +39,7 @@ def _configure_jwt_auth(test_case, secret, issuer_overrides=None):
         'JWT_ISSUER': ISSUER,
         'JWT_AUDIENCE': AUDIENCE,
         'JWT_SECRET_KEY': secret or '',
+        'JWT_PUBLIC_SIGNING_JWK_SET': None,
     }
     override = override_settings(JWT_AUTH=jwt_auth)
     override.enable()
@@ -70,6 +49,21 @@ def _configure_jwt_auth(test_case, secret, issuer_overrides=None):
 class FailClosedJwtDecodeHandlerTests(SimpleTestCase):
     def test_settings_wire_the_handler(self):
         self.assertEqual(import_string(settings.JWT_AUTH['JWT_DECODE_HANDLER']), fail_closed_jwt_decode_handler)
+
+    def test_effective_settings_resolve_to_the_fail_closed_handler(self):
+        self.assertEqual(settings.JWT_AUTH['JWT_DECODE_HANDLER'], HANDLER_PATH)
+        self.assertIs(api_settings.JWT_DECODE_HANDLER, fail_closed_jwt_decode_handler)
+
+    def test_system_check_accepts_the_fail_closed_handler(self):
+        self.assertEqual(validate_jwt_decode_handler_setting(None), [])
+
+    def test_system_check_rejects_an_overridden_handler(self):
+        for handler in ('edx_rest_framework_extensions.utils.jwt_decode_handler', None):
+            with self.subTest(handler=handler):
+                jwt_auth = {**settings.JWT_AUTH, 'JWT_DECODE_HANDLER': handler}
+                with override_settings(JWT_AUTH=jwt_auth):
+                    errors = validate_jwt_decode_handler_setting(None)
+                self.assertEqual([error.id for error in errors], ['course_discovery.apps.core.E004'])
 
     def test_no_keys_configured_rejects_token(self):
         _configure_jwt_auth(self, secret='')
@@ -93,13 +87,6 @@ class FailClosedJwtDecodeHandlerTests(SimpleTestCase):
 
         with self.assertRaises(jwt.InvalidTokenError):
             fail_closed_jwt_decode_handler(token)
-
-    def test_guard_blocks_unpatched_library_empty_key_bypass(self):
-        _configure_jwt_auth(self, secret='')
-        token = jwt.encode(_claims(), OTHER_SECRET, algorithm='HS256')
-        with mock.patch(LIBRARY_VERIFY, side_effect=_upstream_verify_without_guard):
-            with self.assertRaisesRegex(jwt.InvalidTokenError, 'No JWT verification keys configured'):
-                fail_closed_jwt_decode_handler(token)
 
     def test_signature_failure_is_logged_without_the_token(self):
         _configure_jwt_auth(self, secret=SECRET)

@@ -82,3 +82,27 @@ def test_regeneration_covers_every_committed_lock():
 
     assert {'base', 'local', 'production', 'test'} <= inputs
     assert locks == inputs
+
+
+def test_check_succeeds_when_companion_archives_are_not_on_disk(monkeypatch, tmp_path):
+    """Graduated locks do not reference `@COMPANIONS_DIR@`, so a missing artifacts dir is fine."""
+    missing = tmp_path / 'no-artifacts-here'
+    assert not missing.is_dir()
+    assert not regenerate_lock.inputs_require_companion_archives()
+
+    exit_code = regenerate_lock.main(['base', '--check', '--companions-dir', str(missing)])
+
+    assert exit_code == 0
+
+
+def test_check_requires_companion_dir_when_an_input_still_names_the_placeholder(monkeypatch, tmp_path):
+    requirements = tmp_path / 'requirements' / 'py313'
+    requirements.mkdir(parents=True)
+    (requirements / 'base.in').write_text(
+        'edx-drf-extensions @ file://%s/companion-1.0.tar.gz\n' % PLACEHOLDER
+    )
+    missing = tmp_path / 'artifacts'
+    monkeypatch.setattr(regenerate_lock, 'REQUIREMENTS', requirements)
+
+    with pytest.raises(SystemExit, match='companions directory missing'):
+        regenerate_lock.main(['base', '--check', '--companions-dir', str(missing)])

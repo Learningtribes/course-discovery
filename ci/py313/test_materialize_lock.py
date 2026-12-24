@@ -106,3 +106,14 @@ def test_output_dir_receives_the_resolved_lock(companions, monkeypatch, tmp_path
     written = (out / 'lock.txt').read_text()
     assert PLACEHOLDER not in written
     assert str(companions_dir) in written
+
+
+def test_output_dir_receives_a_lock_without_the_placeholder(tmp_path):
+    plain = tmp_path / 'local.txt'
+    plain.write_text('django==5.2\n')
+    companions_dir = tmp_path / 'artifacts'
+    out = tmp_path / 'out'
+
+    materialize_lock.main([str(plain), '--companions-dir', str(companions_dir), '--output-dir', str(out)])
+
+    assert (out / 'local.txt').read_text() == 'django==5.2\n'

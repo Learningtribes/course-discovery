@@ -70,11 +70,13 @@ def main(argv=None):
         raise SystemExit('--companions-dir must be absolute, got %r' % args.companions_dir)
 
     for lock in args.lock:
+        lock_path = Path(lock)
         text = materialize(lock, companions_dir, check=not args.no_verify)
-        if PLACEHOLDER not in Path(lock).read_text():
+        has_placeholder = PLACEHOLDER in lock_path.read_text()
+        if not has_placeholder and not args.output_dir:
             print('%s: no %s, left unchanged' % (lock, PLACEHOLDER))
             continue
-        destination = Path(args.output_dir or Path(lock).parent) / Path(lock).name
+        destination = Path(args.output_dir or lock_path.parent) / lock_path.name
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(text)
         print('%s -> %s' % (lock, destination))
