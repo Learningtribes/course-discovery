@@ -90,6 +90,11 @@ def test_check_succeeds_when_companion_archives_are_not_on_disk(monkeypatch, tmp
     assert not missing.is_dir()
     assert not regenerate_lock.inputs_require_companion_archives()
 
+    def compile_matches_committed(name, companions_dir, workdir):  # pylint: disable=unused-argument
+        return (regenerate_lock.REQUIREMENTS / (name + '.txt')).read_text()
+
+    monkeypatch.setattr(regenerate_lock, 'compile_lock', compile_matches_committed)
+
     exit_code = regenerate_lock.main(['base', '--check', '--companions-dir', str(missing)])
 
     assert exit_code == 0
