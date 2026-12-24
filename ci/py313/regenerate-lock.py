@@ -67,14 +67,12 @@ def compile_lock(name, companions_dir, workdir):
 def normalize(text, companions_dir, workdir, name):
     """Put the placeholder and repository-relative paths back into freshly compiled text."""
     resolved = str(companions_dir).rstrip('/')
-    if resolved not in text:
-        # A lock with no companion entry is legitimate, but then the placeholder must be absent too.
-        if PLACEHOLDER in text:
-            raise ValueError('%s: placeholder present after compile' % name)
-        return text
-    text = text.replace('file://' + resolved + '/', 'file://' + PLACEHOLDER + '/')
     if resolved in text:
-        raise ValueError('%s: an absolute companions path survived: %s' % (name, resolved))
+        text = text.replace('file://' + resolved + '/', 'file://' + PLACEHOLDER + '/')
+        if resolved in text:
+            raise ValueError('%s: an absolute companions path survived: %s' % (name, resolved))
+    elif PLACEHOLDER in text:
+        raise ValueError('%s: placeholder present after compile' % name)
     # `# via -r <tmp>/base.in` annotations would otherwise record a directory that no longer exists.
     text = text.replace(str(workdir) + '/', 'requirements/py313/')
     if str(workdir) in text:
@@ -96,6 +94,11 @@ def prepare(companions_dir, workdir):
                 shutil.copy2(path, target)
 
 
+def inputs_require_companion_archives():
+    """True when a committed `.in` still names `@COMPANIONS_DIR@` and needs archives on disk."""
+    return any(PLACEHOLDER in path.read_text() for path in REQUIREMENTS.glob('*.in'))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('lock', nargs='+', choices=sorted(
@@ -107,7 +110,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     companions_dir = args.companions_dir.resolve()
-    if not companions_dir.is_dir():
+    if inputs_require_companion_archives() and not companions_dir.is_dir():
         raise SystemExit('companions directory missing: %s' % companions_dir)
 
     stale = []

@@ -569,8 +569,9 @@ edx-django-utils==8.2.0 \
     #   edx-drf-extensions
     #   edx-rest-api-client
     #   edx-toggles
-edx-drf-extensions @ file://@COMPANIONS_DIR@/edx_drf_extensions-10.6.0+hawthorn.1.tar.gz \
-    --hash=sha256:6c06d0bd92cd7105386ae2ce93b7a3263a87643b70450cb706667cc62bafdf9c
+edx-drf-extensions==10.11.0 \
+    --hash=sha256:001e7927096935f4175433568615ab236d8895d2b9a71390ca3de1b3ef7ad57d \
+    --hash=sha256:65feeb849576c47a8c506ad827722a4a10e19c0e9b518f8ed749f4e53916851d
     # via -r requirements/py313/base.in
 edx-opaque-keys==4.0.0 \
     --hash=sha256:d9c06793cf99629836432f2a9f34b0bb24ad7a66a1e397ffa716f714aa43b269 \

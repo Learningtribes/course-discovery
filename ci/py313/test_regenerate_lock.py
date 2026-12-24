@@ -50,12 +50,14 @@ def test_the_placeholder_and_repository_paths_are_restored():
 
 
 def test_a_lock_without_a_companion_entry_keeps_its_packages():
-    text = compiled('django==5.2\n')
+    text = compiled('django==5.2\n    # via -r /tmp/build-abc123/base.in\n')
 
     out = regenerate_lock.normalize(text, COMPANIONS, WORKDIR, 'base')
 
     assert 'django==5.2' in out
     assert PLACEHOLDER not in out
+    assert '#    python ci/py313/regenerate-lock.py base' in out
+    assert '/tmp/build-abc123' not in out
 
 
 def test_a_placeholder_that_survived_the_compile_is_an_error():
@@ -80,3 +82,32 @@ def test_regeneration_covers_every_committed_lock():
 
     assert {'base', 'local', 'production', 'test'} <= inputs
     assert locks == inputs
+
+
+def test_check_succeeds_when_companion_archives_are_not_on_disk(monkeypatch, tmp_path):
+    """Graduated locks do not reference `@COMPANIONS_DIR@`, so a missing artifacts dir is fine."""
+    missing = tmp_path / 'no-artifacts-here'
+    assert not missing.is_dir()
+    assert not regenerate_lock.inputs_require_companion_archives()
+
+    def compile_matches_committed(name, companions_dir, workdir):  # pylint: disable=unused-argument
+        return (regenerate_lock.REQUIREMENTS / (name + '.txt')).read_text()
+
+    monkeypatch.setattr(regenerate_lock, 'compile_lock', compile_matches_committed)
+
+    exit_code = regenerate_lock.main(['base', '--check', '--companions-dir', str(missing)])
+
+    assert exit_code == 0
+
+
+def test_check_requires_companion_dir_when_an_input_still_names_the_placeholder(monkeypatch, tmp_path):
+    requirements = tmp_path / 'requirements' / 'py313'
+    requirements.mkdir(parents=True)
+    (requirements / 'base.in').write_text(
+        'edx-drf-extensions @ file://%s/companion-1.0.tar.gz\n' % PLACEHOLDER
+    )
+    missing = tmp_path / 'artifacts'
+    monkeypatch.setattr(regenerate_lock, 'REQUIREMENTS', requirements)
+
+    with pytest.raises(SystemExit, match='companions directory missing'):
+        regenerate_lock.main(['base', '--check', '--companions-dir', str(missing)])
