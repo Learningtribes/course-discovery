@@ -49,6 +49,7 @@ def fail_closed_jwt_decode_handler(token: str) -> dict:
     try:
         verify_jwk_signature_using_keyset(token, key_set, aud=audience)
     except Exception as exc:  # the library flattens every verification failure the same way
+        # Raised out of this block, the library's own failure log is never reached.
         log.warning('Rejecting JWT: signature verification failed (%s).', type(exc).__name__)
         raise jwt.InvalidTokenError('JWT signature verification failed.') from exc
 

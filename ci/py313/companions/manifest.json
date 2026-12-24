@@ -6,10 +6,7 @@
     {
       "name": "edx-drf-extensions",
       "version": "10.11.0",
-      "replaces": {
-        "companion": "edx_drf_extensions-10.6.0+hawthorn.1.tar.gz",
-        "base_line": "/runtime/delivery-sources/edx_drf_extensions-10.6.0"
-      }
+      "base_line": "/runtime/delivery-sources/edx_drf_extensions-10.6.0"
     }
   ]
 }
