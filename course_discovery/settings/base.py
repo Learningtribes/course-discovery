@@ -595,7 +595,8 @@ JWT_AUTH = {
     'JWT_ALGORITHM': 'HS256',
     'JWT_AUDIENCE': 'course-discovery',
     'JWT_ISSUER': 'course-discovery',
-    'JWT_DECODE_HANDLER': 'edx_rest_framework_extensions.utils.jwt_decode_handler',
+    # Not the library handler: unpatched edx-drf-extensions accepts tokens when its verification key set is empty.
+    'JWT_DECODE_HANDLER': 'course_discovery.apps.core.jwt_decoder.fail_closed_jwt_decode_handler',
     'JWT_VERIFY_AUDIENCE': False,
     # drf-jwt 1.19.x (pulled in by edx-drf-extensions) defaults to 'Bearer'; the platform sends 'JWT <token>'
     # (SuppliedJwtAuth). Without this every platform-signed JWT request is rejected with 403.

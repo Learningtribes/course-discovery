@@ -50,12 +50,14 @@ def test_the_placeholder_and_repository_paths_are_restored():
 
 
 def test_a_lock_without_a_companion_entry_keeps_its_packages():
-    text = compiled('django==5.2\n')
+    text = compiled('django==5.2\n    # via -r /tmp/build-abc123/base.in\n')
 
     out = regenerate_lock.normalize(text, COMPANIONS, WORKDIR, 'base')
 
     assert 'django==5.2' in out
     assert PLACEHOLDER not in out
+    assert '#    python ci/py313/regenerate-lock.py base' in out
+    assert '/tmp/build-abc123' not in out
 
 
 def test_a_placeholder_that_survived_the_compile_is_an_error():

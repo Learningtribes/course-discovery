@@ -10,15 +10,12 @@ toolchain. Two consequences follow, and this directory owns both.
 devstack replay** today. Concretely:
 
 - Every lock carries `--hash` entries (`uv pip compile --generate-hashes`), so an installer
-  refuses any wheel or sdist whose digest differs from what was reviewed. The one non-PyPI
-  input — the patched `edx-drf-extensions` sdist — is pinned by `--hash` from its archive bytes
-  and by `companions/manifest.json` (upstream URL, patch name, and per-file digests).
-- That archive is committed to git but is **not opaque**: `rebuild-companion.py` reconstructs
-  it from the public upstream sdist plus the committed patch and verifies the bytes match, so a
-  reviewer can reproduce the exact file.
-- The `file://@COMPANIONS_DIR@/...` URL is not a devstack mount path; it is a placeholder that
-  `materialize-lock.py` resolves for the environment at hand, verifying the archive before it
-  writes a lock.
+  refuses any wheel or sdist whose digest differs from what was reviewed. `edx-drf-extensions`
+  is an exact PyPI pin (`==10.11.0`); JWT fail-closed decoding lives in
+  `course_discovery.apps.core.jwt_decoder` (same pattern as platform #2480). The
+  `companions/manifest.json` `pypi_pins` record documents what the former companion replaced.
+- Locks may still carry a `@COMPANIONS_DIR@` placeholder when a future companion sdist is added;
+  `materialize-lock.py` resolves it and checks archives listed under `manifest.json` `packages`.
 - There is **no production image and no production install path yet**: `ci/py313/Dockerfile`
   builds only the development base image, `requirements/py313/production.txt` is installed by
   nothing, and no staging/production deploy code exists. Until one does, treat these locks as
@@ -38,22 +35,16 @@ The application is deliberately **absent**. `requirements/py313/local.txt` is in
 run time into an isolated venv inside the container, so changing application code or a lock
 entry never requires rebuilding this image.
 
-That lock names its one non-PyPI input, the patched `edx-drf-extensions` sdist, with the
-`@COMPANIONS_DIR@` placeholder instead of an absolute directory, so the same lock is valid
-wherever the repository was checked out. `ci/py313/materialize-lock.py` resolves the
-placeholder and writes the installable copy:
+The Devstack replay installs from the committed lock (`discovery.py install`,
+evidence label `install-discovery-deps` after any optional `materialize-lock` step). When a lock
+still contains `@COMPANIONS_DIR@`, run:
 
 ```sh
 python ci/py313/materialize-lock.py requirements/py313/local.txt \
     --companions-dir "$PWD/ci/py313/companions/artifacts" \
     --output-dir /tmp/discovery-lock
-uv pip install --python <venv>/bin/python -r /tmp/discovery-lock/local.txt
+uv pip sync --python <venv>/bin/python /tmp/discovery-lock/local.txt
 ```
-
-The script checks the archive against `ci/py313/companions/manifest.json` and refuses to
-write a lock when the digest does not match, so an installer can never be pointed at bytes
-nobody reviewed. The Devstack replay runs exactly this step
-(`discovery.py install`, evidence label `install-discovery-lock`).
 
 The replay uses `uv pip sync`, not `uv pip install`: the lock is the definition of that
 environment, and `install` only adds, so a re-install after a lock change left behind the
